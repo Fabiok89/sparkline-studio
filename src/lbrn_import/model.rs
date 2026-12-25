@@ -24,15 +24,15 @@ pub struct Limits {
 impl Default for Limits {
     fn default() -> Self {
         Self {
-            input_bytes: 64 * 1024 * 1024,
-            working_bytes: 256 * 1024 * 1024,
-            xml_nodes: 100_000,
-            depth: 64,
-            objects: 10_000,
-            path_operations: 100_000,
-            total_path_operations: 1_000_000,
-            image_pixels: 64_000_000,
-            issues: 1_000,
+            input_bytes: 256 * 1024 * 1024,
+            working_bytes: 1024 * 1024 * 1024,
+            xml_nodes: 1_000_000,
+            depth: 128,
+            objects: 100_000,
+            path_operations: 1_000_000,
+            total_path_operations: 10_000_000,
+            image_pixels: 256_000_000,
+            issues: 5_000,
         }
     }
 }

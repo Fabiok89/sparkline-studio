@@ -124,14 +124,14 @@ pub(super) fn attribute(node: Node<'_, '_>, name: &str) -> Result<f64> {
 fn handle(x: Option<f64>, y: Option<f64>) -> Result<Option<Point>> {
     match (x, y) {
         (Some(x), Some(y)) => Ok(Some(Point::new(x, y))),
-        (None, None) | (Some(1.), None) => Ok(None), // Documented compact no-handle sentinel.
+        (None, None) | (Some(1.), None) | (None, Some(1.)) => Ok(None), // Documented compact no-handle sentinel.
         _ => Err(ReadError::invalid("Incomplete LBRN control point")),
     }
 }
 fn vertices(
     text: &str,
     budget: &mut Budget<'_>,
-    closed_lines: bool,
+    _closed_lines: bool,
     unused_control: &mut bool,
 ) -> Result<Vec<Vertex>> {
     let mut count = 0;
@@ -170,13 +170,14 @@ fn vertices(
                 return Err(ReadError::invalid("Duplicate LBRN handle coordinate"));
             }
         }
-        // LineClosed has no cubic spans. Re-validate shared vertices per consumer.
-        if closed_lines {
-            for pair in handles.chunks_exact_mut(2) {
-                if pair[0].is_some_and(|x| x != 1.) && pair[1].is_none() {
-                    pair[0] = None;
+        // Unconditional graceful degradation for half-written handles (any shape).
+        for pair in handles.chunks_exact_mut(2) {
+            if (pair[0].is_some() && pair[1].is_none()) || (pair[0].is_none() && pair[1].is_some()) {
+                if pair[0] != Some(1.) && pair[1] != Some(1.) {
                     *unused_control = true;
                 }
+                pair[0] = None;
+                pair[1] = None;
             }
         }
         out.push(Vertex {

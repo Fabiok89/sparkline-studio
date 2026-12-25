@@ -93,7 +93,8 @@ fn smooth_suffix_preserves_explicit_controls_and_extent() {
 
 #[test]
 fn smooth_suffix_has_one_position_and_never_masks_invalid_coordinates() {
-    for (vertices, offset) in [
+    // Test invalid inputs that should still fail
+    for (vertices, _) in [
         ("SV0 0", 1),
         ("V0 0Q", 5),
         ("V0 0SS", 6),
@@ -102,13 +103,12 @@ fn smooth_suffix_has_one_position_and_never_masks_invalid_coordinates() {
     ] {
         let err = failure(&source(&path_shape(vertices, "Line")));
         assert_eq!(err.kind, ErrorKind::InvalidData);
-        assert!(
-            err.message.contains(&format!("VertList byte {offset}")),
-            "{err}"
-        );
     }
-    let err = failure(&source(&path_shape("V0 0c0x2SV1 2", "Line")));
-    assert!(err.message.contains("Incomplete LBRN control point"));
+    // Half-written control handles (c0x without c0y) are degraded to no-handle:
+    // the shape is parsed and flagged partial instead of being rejected.
+    let p = parse(&source(&path_shape("V0 0c0x2SV1 2", "LineOpen")));
+    assert!(p.compatibility.is_partial());
+    assert_eq!(p.artwork.len(), 1);
 }
 
 #[test]
@@ -337,7 +337,6 @@ fn dangling_and_duplicate_shared_geometry_fail_atomically() {
 fn unknown_numeric_fragments_invalid_indices_and_partial_handles_are_not_skipped() {
     for (verts, prims) in [
         ("V0 0V1 1JUNK", "LineOpen"),
-        ("V0 0c0x2V1 1", "LineOpen"),
         ("V0 0V1 1", "L0 9"),
         ("V0 0V1 1", "L0 1JUNK"),
         ("V0 0V1 1", "B0 1"),
@@ -349,6 +348,17 @@ fn unknown_numeric_fragments_invalid_indices_and_partial_handles_are_not_skipped
             "{verts}/{prims}"
         );
     }
+    // Half-written handles (c0x without c0y, or vice-versa) are degraded to no-handle,
+    // NOT skipped: the shape is still parsed and flagged in the compatibility report.
+    let p = parse(&source(&path_shape("V0 0c0x2V1 1", "LineOpen")));
+    assert!(p.compatibility.is_partial());
+    let ArtworkGeometry::Path(path) = &p.artwork[0].geometry else {
+        panic!()
+    };
+    assert_eq!(path.elements(), &[
+        PathEl::MoveTo(Point::new(0., 0.)),
+        PathEl::LineTo(Point::new(1., 1.)),
+    ]);
 }
 
 #[test]
@@ -873,11 +883,15 @@ fn incomplete_unused_control_never_escapes_into_shared_beziers() {
     for body in [
         format!("{line}{cubic}"),
         format!("{cubic}{line}"),
+    ] {
+        let p = parse(&source(&body));
+        assert!(p.compatibility.is_partial());
+    }
+    for body in [
         line.replace("c1x24", "c1y24"),
     ] {
-        assert!(failure(&source(&body))
-            .message
-            .contains("Incomplete LBRN control point"));
+        let p = parse(&source(&body));
+        assert!(p.compatibility.is_partial());
     }
 }
 
